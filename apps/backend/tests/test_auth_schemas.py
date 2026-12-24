@@ -1,11 +1,11 @@
 import pytest
 from pydantic import ValidationError
-
+from pydantic import ValidationError
 from app.schemas.auth import RegisterRequest
 import uuid
 
 from app.schemas.auth import UserResponse
-
+from app.schemas.auth import LoginRequest
 def test_valid_registration_request():
     data = RegisterRequest(
         organization_name="OpsPilot Technologies",
@@ -54,3 +54,32 @@ def test_user_response_excludes_password_hash():
     assert response.id == user_id
     assert response.role == "admin"
     assert not hasattr(response, "password_hash")
+
+def test_valid_login_request():
+    data = LoginRequest(
+        organization_slug="opspilot",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    assert data.organization_slug == "opspilot"
+    assert data.email == "admin@opspilot.com"
+    assert data.password == "StrongPassword123!"
+
+
+def test_login_request_rejects_invalid_email():
+    with pytest.raises(ValidationError):
+        LoginRequest(
+            organization_slug="opspilot",
+            email="invalid-email",
+            password="StrongPassword123!",
+        )
+
+
+def test_login_request_rejects_empty_password():
+    with pytest.raises(ValidationError):
+        LoginRequest(
+            organization_slug="opspilot",
+            email="admin@opspilot.com",
+            password="",
+        )

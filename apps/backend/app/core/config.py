@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     APP_NAME: str = "OpsPilot"
     APP_VERSION: str = "0.1.0"
     ENVIRONMENT: str = "development"
+    SECRET_KEY: str
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
     DATABASE_URL: str = (
         "postgresql+psycopg://opspilot:opspilot@localhost:5432/opspilot"

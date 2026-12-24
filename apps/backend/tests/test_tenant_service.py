@@ -16,6 +16,7 @@ from app.services.tenant_service import (
 )
 from app.services.auth_service import register_tenant
 from app.core.security import verify_password
+from app.services.auth_service import authenticate_user
 
 
 @pytest.fixture
@@ -238,3 +239,80 @@ def test_registration_rolls_back_if_commit_fails(
     assert db_session.query(User).count() == 0
 
     monkeypatch.setattr(db_session, "commit", original_commit)
+
+def test_authenticate_user_successfully(db_session):
+    register_tenant(
+        db=db_session,
+        organization_name="OpsPilot Technologies",
+        organization_slug="opspilot",
+        full_name="Admin User",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    result = authenticate_user(
+        db=db_session,
+        organization_slug="opspilot",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    assert result is not None
+    assert result["user"].email == "admin@opspilot.com"
+    assert result["user"].role == "admin"
+    assert result["token_type"] == "bearer"
+    assert result["access_token"] is not None
+
+
+def test_authenticate_user_wrong_password(db_session):
+    register_tenant(
+        db=db_session,
+        organization_name="OpsPilot Technologies",
+        organization_slug="opspilot",
+        full_name="Admin User",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    result = authenticate_user(
+        db=db_session,
+        organization_slug="opspilot",
+        email="admin@opspilot.com",
+        password="WrongPassword123!",
+    )
+
+    assert result is None
+
+
+def test_authenticate_user_unknown_organization(db_session):
+    result = authenticate_user(
+        db=db_session,
+        organization_slug="unknown",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    assert result is None
+
+
+def test_authenticate_user_inactive_account(db_session):
+    user = register_tenant(
+        db=db_session,
+        organization_name="OpsPilot Technologies",
+        organization_slug="opspilot",
+        full_name="Admin User",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    user.is_active = False
+    db_session.commit()
+
+    result = authenticate_user(
+        db=db_session,
+        organization_slug="opspilot",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    assert result is None
