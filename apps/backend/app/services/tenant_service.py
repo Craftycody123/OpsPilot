@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.models.tenant import Tenant
 from app.models.user import User
-
+import uuid
 
 def create_tenant(
     db: Session,
@@ -46,7 +46,7 @@ def create_user(
 
 def get_user(
     db: Session,
-    user_id: int,
+    user_id: uuid.UUID,
 ) -> User | None:
 
     return db.get(User, user_id)

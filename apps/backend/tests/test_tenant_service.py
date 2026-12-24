@@ -14,6 +14,8 @@ from app.services.tenant_service import (
     create_user,
     get_user,
 )
+from app.services.auth_service import register_tenant
+from app.core.security import verify_password
 
 
 @pytest.fixture
@@ -139,3 +141,100 @@ def test_duplicate_email_within_tenant_is_rejected(db_session):
         db_session.commit()
 
     db_session.rollback()
+def test_register_tenant_creates_admin(db_session):
+    user = register_tenant(
+        db=db_session,
+        organization_name="OpsPilot Technologies",
+        organization_slug="opspilot",
+        full_name="Ishan",
+        email="admin@opspilot.com",
+        password="StrongPassword123!",
+    )
+
+    assert user.id is not None
+    assert user.tenant_id is not None
+    assert user.email == "admin@opspilot.com"
+    assert user.full_name == "Ishan"
+    assert user.role == "admin"
+    assert user.tenant.name == "OpsPilot Technologies"
+
+    assert verify_password(
+        "StrongPassword123!",
+        user.password_hash,
+    )
+def test_duplicate_organization_slug_is_rejected(db_session):
+    register_tenant(
+        db=db_session,
+        organization_name="First Organization",
+        organization_slug="duplicate",
+        full_name="First Admin",
+        email="first@example.com",
+        password="StrongPassword123!",
+    )
+
+    with pytest.raises(IntegrityError):
+        register_tenant(
+            db=db_session,
+            organization_name="Second Organization",
+            organization_slug="duplicate",
+            full_name="Second Admin",
+            email="second@example.com",
+            password="StrongPassword123!",
+        )
+
+    tenants = db_session.query(Tenant).all()
+
+    assert len(tenants) == 1
+    assert tenants[0].name == "First Organization"
+def test_registration_rolls_back_if_user_creation_fails(
+    db_session,
+    monkeypatch,
+):
+    from app.services import auth_service
+
+    def fail_hash_password(password):
+        raise RuntimeError("Simulated password hashing failure")
+
+    monkeypatch.setattr(
+        auth_service,
+        "hash_password",
+        fail_hash_password,
+    )
+
+    with pytest.raises(RuntimeError):
+        register_tenant(
+            db=db_session,
+            organization_name="Rollback Organization",
+            organization_slug="rollback-org",
+            full_name="Test Admin",
+            email="admin@rollback.com",
+            password="StrongPassword123!",
+        )
+
+    assert db_session.query(Tenant).count() == 0
+    assert db_session.query(User).count() == 0
+def test_registration_rolls_back_if_commit_fails(
+    db_session,
+    monkeypatch,
+):
+    original_commit = db_session.commit
+
+    def fail_commit():
+        raise RuntimeError("Simulated commit failure")
+
+    monkeypatch.setattr(db_session, "commit", fail_commit)
+
+    with pytest.raises(RuntimeError):
+        register_tenant(
+            db=db_session,
+            organization_name="Rollback Organization",
+            organization_slug="rollback-org",
+            full_name="Test Admin",
+            email="admin@rollback.com",
+            password="StrongPassword123!",
+        )
+
+    assert db_session.query(Tenant).count() == 0
+    assert db_session.query(User).count() == 0
+
+    monkeypatch.setattr(db_session, "commit", original_commit)
