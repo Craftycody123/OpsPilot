@@ -17,6 +17,12 @@ from app.services.tenant_service import (
 from app.services.auth_service import register_tenant
 from app.core.security import verify_password
 from app.services.auth_service import authenticate_user
+from fastapi.security import HTTPAuthorizationCredentials
+
+from app.api.deps import get_current_user
+from app.core.security import create_access_token
+from fastapi import HTTPException
+
 
 
 @pytest.fixture
@@ -316,3 +322,106 @@ def test_authenticate_user_inactive_account(db_session):
     )
 
     assert result is None
+
+def test_get_current_user_successfully(db_session):
+    user = register_tenant(
+        db=db_session,
+        organization_name="OpsPilot",
+        organization_slug="opspilot",
+        full_name="Admin",
+        email="admin@example.com",
+        password="StrongPassword123!",
+    )
+
+    token = create_access_token(
+        user_id=str(user.id),
+        tenant_id=str(user.tenant_id),
+    )
+
+    credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer",
+        credentials=token,
+    )
+
+    current_user = get_current_user(
+        credentials=credentials,
+        db=db_session,
+    )
+
+    assert current_user.id == user.id
+    assert current_user.tenant_id == user.tenant_id
+def test_get_current_user_rejects_invalid_token(db_session):
+    credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer",
+        credentials="invalid.token.value",
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        get_current_user(
+            credentials=credentials,
+            db=db_session,
+        )
+
+    assert exc.value.status_code == 401
+
+def test_get_current_user_rejects_inactive_user(db_session):
+    user = register_tenant(
+        db=db_session,
+        organization_name="OpsPilot",
+        organization_slug="opspilot",
+        full_name="Admin",
+        email="admin@example.com",
+        password="StrongPassword123!",
+    )
+
+    token = create_access_token(
+        user_id=str(user.id),
+        tenant_id=str(user.tenant_id),
+    )
+
+    user.is_active = False
+    db_session.commit()
+
+    credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer",
+        credentials=token,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        get_current_user(credentials=credentials, db=db_session)
+
+    assert exc.value.status_code == 401
+
+def test_get_current_user_rejects_tenant_mismatch(db_session):
+    user = register_tenant(
+        db=db_session,
+        organization_name="OpsPilot",
+        organization_slug="opspilot",
+        full_name="Admin",
+        email="admin@example.com",
+        password="StrongPassword123!",
+    )
+
+    token = create_access_token(
+        user_id=str(user.id),
+        tenant_id=str(uuid.uuid4()),
+    )
+
+    credentials = HTTPAuthorizationCredentials(
+        scheme="Bearer",
+        credentials=token,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        get_current_user(credentials=credentials, db=db_session)
+
+    assert exc.value.status_code == 401
+
+def test_get_current_user_rejects_missing_credentials(db_session):
+    with pytest.raises(HTTPException) as exc:
+        get_current_user(
+            credentials=None,
+            db=db_session,
+        )
+
+    assert exc.value.status_code == 401
