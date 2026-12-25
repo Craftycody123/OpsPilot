@@ -22,7 +22,11 @@ from fastapi.security import HTTPAuthorizationCredentials
 from app.api.deps import get_current_user
 from app.core.security import create_access_token
 from fastapi import HTTPException
-
+from app.models.incident import Incident
+from app.services.incident_service import (
+    create_incident,
+    get_incidents,
+)
 
 
 @pytest.fixture
@@ -425,3 +429,45 @@ def test_get_current_user_rejects_missing_credentials(db_session):
         )
 
     assert exc.value.status_code == 401
+
+def test_incidents_are_isolated_between_tenants(db_session):
+    # Create two organizations
+    tenant_a = Tenant(
+        name="Acme Corporation",
+        slug="acme",
+    )
+
+    tenant_b = Tenant(
+        name="Globex Corporation",
+        slug="globex",
+    )
+
+    db_session.add_all([tenant_a, tenant_b])
+    db_session.commit()
+
+    # Create one incident for each organization
+    incident_a = create_incident(
+        db=db_session,
+        tenant_id=tenant_a.id,
+        title="Acme Database Failure",
+        description="Database is unavailable",
+    )
+
+    create_incident(
+        db=db_session,
+        tenant_id=tenant_b.id,
+        title="Globex Server Failure",
+        description="Server is unavailable",
+    )
+
+    # Retrieve incidents belonging to Tenant A
+    incidents = get_incidents(
+        db=db_session,
+        tenant_id=tenant_a.id,
+    )
+
+    # Tenant A must only see its own incident
+    assert len(incidents) == 1
+    assert incidents[0].id == incident_a.id
+    assert incidents[0].tenant_id == tenant_a.id
+    assert incidents[0].title == "Acme Database Failure"
