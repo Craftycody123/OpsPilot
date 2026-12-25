@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.db.base import Base
 
 # Import models so they register with Base.metadata
-from app.models import tenant, user  # noqa: F401
+from app.models import tenant, user, incident  # noqa: F401
 
 config = context.config
 
