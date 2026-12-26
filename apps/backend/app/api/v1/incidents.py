@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Depends, status
-from sqlalchemy.orm import Session
-
+from fastapi import APIRouter, Depends, HTTPException, statusfrom sqlalchemy.orm import Session
+import uuid
 from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
@@ -8,6 +7,11 @@ from app.schemas.incident import IncidentCreate, IncidentResponse
 from app.services.incident_service import (
     create_incident as create_incident_service,
     get_incidents,
+)
+from app.services.incident_service import (
+    create_incident as create_incident_service,
+    get_incidents,
+    get_incident_by_id,
 )
 
 router = APIRouter(
@@ -43,3 +47,26 @@ def list_incidents(
         db=db,
         tenant_id=current_user.tenant_id,
     )
+
+@router.get(
+    "/{incident_id}",
+    response_model=IncidentResponse,
+)
+def retrieve_incident(
+    incident_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    incident = get_incident_by_id(
+        db=db,
+        incident_id=incident_id,
+        tenant_id=current_user.tenant_id,
+    )
+
+    if incident is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Incident not found.",
+        )
+
+    return incident

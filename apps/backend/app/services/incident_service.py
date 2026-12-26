@@ -32,3 +32,15 @@ def get_incidents(db: Session, tenant_id):
             Incident.tenant_id == tenant_id
         )
     ).all()
+
+def get_incident_by_id(
+    db: Session,
+    incident_id: uuid.UUID,
+    tenant_id: uuid.UUID,
+) -> Incident | None:
+    return db.scalar(
+        select(Incident).where(
+            Incident.id == incident_id,
+            Incident.tenant_id == tenant_id,
+        )
+    )
